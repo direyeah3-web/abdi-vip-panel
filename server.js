@@ -98,10 +98,15 @@ if (process.env.RESET_DB === 'true') {
     }
 }
 
-if (fs.existsSync(DB_FILE)) {
-    db = new SQL.Database(fs.readFileSync(DB_FILE));
-  } else {
-    db = new SQL.Database();
+let restored=false;
+  if (process.env.ADMIN_PASSWORD) {
+    try { const r=await fetch('https://abdixmuse-ai.dirxx.workers.dev/backup',{headers:{'x-backup-key':process.env.ADMIN_PASSWORD}});
+      if(r.ok){ const b64=await r.text(); if(b64){ db=new SQL.Database(Buffer.from(b64,'base64')); restored=true; console.log('☁️ DB Cloudflare backup laga soo celiyay'); } }
+    } catch(e){ console.log('Restore error',e.message); }
+  }
+  if (!restored) {
+    if (fs.existsSync(DB_FILE)) db = new SQL.Database(fs.readFileSync(DB_FILE));
+    else db = new SQL.Database();
   }
   db.run(`CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, password TEXT,
@@ -120,7 +125,9 @@ if (fs.existsSync(DB_FILE)) {
   saveDB();
 }
 
-function saveDB() { fs.writeFileSync(DB_FILE, Buffer.from(db.export())); }
+let backupTimer=null;
+function saveDB() { const data=Buffer.from(db.export()); fs.writeFileSync(DB_FILE, data);
+  if(process.env.ADMIN_PASSWORD){ clearTimeout(backupTimer); backupTimer=setTimeout(()=>{ fetch('https://abdixmuse-ai.dirxx.workers.dev/backup',{method:'PUT',headers:{'x-backup-key':process.env.ADMIN_PASSWORD},body:data.toString('base64')}).then(()=>console.log('☁️ DB backup Cloudflare waa kaydsan yahay')).catch(e=>console.log('Backup error',e.message)); },3000); } }
 function queryOne(sql, params = []) { const s = db.prepare(sql); s.bind(params); if (s.step()) { const r = s.getAsObject(); s.free(); return r; } s.free(); return null; }
 function queryAll(sql, params = []) { const s = db.prepare(sql); s.bind(params); const rows = []; while (s.step()) rows.push(s.getAsObject()); s.free(); return rows; }
 function genCode(p) { return p + '-' + Math.random().toString(36).substring(2, 10).toUpperCase(); }
