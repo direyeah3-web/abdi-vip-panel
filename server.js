@@ -701,34 +701,6 @@ const CF_API = 'https://api.cloudflare.com/client/v4';
 app.get('/api/worker/code', auth, adminOnly, async (req, res) => {
     try {
         const token = process.env.CLOUDFLARE_API_TOKEN;
-        // AI Admin actions (admin only)
-        if (req.user.role === 'admin') {
-            const m = message.toLowerCase();
-            const daysMatch = m.match(/(\d+)\s*(maalmood|days|day|maalin)/);
-            const days = daysMatch ? parseInt(daysMatch[1]) : 30;
-            if (/(license|key|furaha)/.test(m) && /(samee|create|generate|ii|bixi)/.test(m)) {
-                const countMatch = m.match(/(\d+)\s*(key|license|fur)/);
-                const count = Math.min(countMatch ? parseInt(countMatch[1]) : 1, 20);
-                const dur = days + ' days'; const expires = addDuration(dur); const keys = [];
-                for (let i=0;i<count;i++){ const key=genCode('ABDI-VIP'); db.run('INSERT INTO licenses (license_key, duration, expires_at, max_devices) VALUES (?,?,?,?)',[key,dur,expires,1]); keys.push(key); }
-                saveDB();
-                return res.json({ success:true, response:`Waa diyaar sxb ✅ ${count} license key oo ${days} maalmood ah ayaan sameeyay:\n\n${keys.map(k=>'🔑 '+k).join('\n')}\n\nWaxay dhacayaan: ${expires}` });
-            }
-            if (/(stats|tiro|imisa)/.test(m) && /(user|license|key|panel)/.test(m)) {
-                const users=queryOne('SELECT COUNT(*) as c FROM users').c;
-                const licenses=queryOne('SELECT COUNT(*) as c FROM licenses').c;
-                const active=queryOne("SELECT COUNT(*) as c FROM licenses WHERE status='active' OR status IS NULL").c;
-                return res.json({ success:true, response:`📊 Panel stats sxb:\n👥 Users: ${users}\n🔑 Licenses: ${licenses} (active: ${active})` });
-            }
-            if (/(users|isticmaalayaal)/.test(m) && /(tus|list|ii sheeg|show)/.test(m)) {
-                const rows=queryAll('SELECT username, role, created_at FROM users ORDER BY id DESC LIMIT 20');
-                return res.json({ success:true, response:'👥 Users:\n'+rows.map(u=>`• ${u.username} (${u.role})`).join('\n') });
-            }
-            if (/(licenses|keys)/.test(m) && /(tus|list|show)/.test(m)) {
-                const rows=queryAll('SELECT license_key, duration, expires_at, status FROM licenses ORDER BY id DESC LIMIT 20');
-                return res.json({ success:true, response: rows.length ? '🔑 Licenses:\n'+rows.map(l=>`• ${l.license_key} — ${l.duration}, dhaca ${l.expires_at}`).join('\n') : 'License weli ma jiro sxb. "license key ii samee" dheh.' });
-            }
-        }
         const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
         const workerName = process.env.CLOUDFLARE_WORKER_NAME || 'a';
         if (!token || !accountId) {
@@ -845,6 +817,35 @@ app.post('/api/ai/chat', auth, async (req, res) => {
     try {
         const { message, history } = req.body;
         if (!message) return res.status(400).json({ success: false, error: 'Message waa loo baahan yahay' });
+        // AI Admin actions (admin only)
+        if (req.user.role === 'admin') {
+            const m = message.toLowerCase();
+            const daysMatch = m.match(/(\d+)\s*(maalmood|days|day|maalin)/);
+            const days = daysMatch ? parseInt(daysMatch[1]) : 30;
+            if (/(license|key|furaha)/.test(m) && /(samee|create|generate|ii|bixi)/.test(m)) {
+                const countMatch = m.match(/(\d+)\s*(key|license|fur)/);
+                const count = Math.min(countMatch ? parseInt(countMatch[1]) : 1, 20);
+                const dur = days + ' days'; const expires = addDuration(dur); const keys = [];
+                for (let i=0;i<count;i++){ const key=genCode('ABDI-VIP'); db.run('INSERT INTO licenses (license_key, duration, expires_at, max_devices) VALUES (?,?,?,?)',[key,dur,expires,1]); keys.push(key); }
+                saveDB();
+                return res.json({ success:true, response:`Waa diyaar sxb ✅ ${count} license key oo ${days} maalmood ah ayaan sameeyay:\n\n${keys.map(k=>'🔑 '+k).join('\n')}\n\nWaxay dhacayaan: ${expires}` });
+            }
+            if (/(stats|tiro|imisa)/.test(m) && /(user|license|key|panel)/.test(m)) {
+                const users=queryOne('SELECT COUNT(*) as c FROM users').c;
+                const licenses=queryOne('SELECT COUNT(*) as c FROM licenses').c;
+                const active=queryOne("SELECT COUNT(*) as c FROM licenses WHERE status='active' OR status IS NULL").c;
+                return res.json({ success:true, response:`📊 Panel stats sxb:\n👥 Users: ${users}\n🔑 Licenses: ${licenses} (active: ${active})` });
+            }
+            if (/(users|isticmaalayaal)/.test(m) && /(tus|list|ii sheeg|show)/.test(m)) {
+                const rows=queryAll('SELECT username, role, created_at FROM users ORDER BY id DESC LIMIT 20');
+                return res.json({ success:true, response:'👥 Users:\n'+rows.map(u=>`• ${u.username} (${u.role})`).join('\n') });
+            }
+            if (/(licenses|keys)/.test(m) && /(tus|list|show)/.test(m)) {
+                const rows=queryAll('SELECT license_key, duration, expires_at, status FROM licenses ORDER BY id DESC LIMIT 20');
+                return res.json({ success:true, response: rows.length ? '🔑 Licenses:\n'+rows.map(l=>`• ${l.license_key} — ${l.duration}, dhaca ${l.expires_at}`).join('\n') : 'License weli ma jiro sxb. "license key ii samee" dheh.' });
+            }
+        }
+
         const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
         const apiToken = process.env.CLOUDFLARE_API_TOKEN;
         if (!accountId || !apiToken) return res.status(400).json({ success: false, error: 'Cloudflare AI ma xirna' });
