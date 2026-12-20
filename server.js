@@ -13,7 +13,7 @@ const app = express()
 const os = require('os');
 const path = require('path');;
 const PORT = process.env.PORT || 3000;
-const SECRET = 'abdi_vip_secret_2026';
+const SECRET = process.env.JWT_SECRET || 'abdi_vip_secret_2026';
 const DB_FILE = './abdi.db';
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID;
@@ -134,40 +134,16 @@ function addDuration(d) {
   return now.toISOString();
 }
 function auth(req, res, next) {
+    const token = (req.headers.authorization || '').split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'No token provided' });
     try {
-        const authHeader = req.headers['authorization'];
-        const token = authHeader && authHeader.split(' ')[1];
-        
-        if (!token) {
-            return res.status(401).json({ error: 'No token provided' });
-        }
-        
-        // Token-ka cusub wuxuu leeyahay qaab: token_ID_TIMESTAMP
-        if (token.startsWith('token_')) {
-            const parts = token.split('_');
-            const userId = parts[1];
-            
-            // Raadi user-ka database-ka
-            const user = queryOne('SELECT * FROM users WHERE id = ?', [userId]);
-            
-            if (!user) {
-                return res.status(401).json({ error: 'User not found' });
-            }
-            
-            req.user = user;
-            return next();
-        }
-        
-        // Haddii uu yahay JWT token (kii hore)
-        try {
-            const decoded = jwt.verify(token, SECRET);
-            req.user = decoded;
-            return next();
-        } catch(e) {
-            return res.status(401).json({ error: 'Invalid token' });
-        }
-    } catch (error) {
-        return res.status(401).json({ error: error.message });
+        const decoded = jwt.verify(token, SECRET);
+        const user = queryOne('SELECT * FROM users WHERE id = ?', [decoded.id]);
+        if (!user || user.status !== 'active') return res.status(401).json({ error: 'Invalid session' });
+        req.user = user;
+        return next();
+    } catch(e) {
+        return res.status(401).json({ error: 'Invalid token' });
     }
 }
 function adminOnly(req, res, next) { if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' }); next(); }
@@ -304,7 +280,7 @@ app.post('/api/login', async (req, res) => {
         }
         
         // Samee token fudud (ma isticmaalno JWT)
-        const token = 'token_' + user.id + '_' + Date.now();
+        const token = jwt.sign({ id: user.id, username: user.username, role: user.role }, SECRET, { expiresIn: '7d' });
         
         // Keydi token-ka database-ka
         try {
