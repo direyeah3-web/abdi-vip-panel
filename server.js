@@ -837,7 +837,7 @@ app.post('/api/ai/chat', auth, async (req, res) => {
                 saveDB();
                 return res.json({ success:true, response:`Waa diyaar sxb ✅ ${count} license key oo ${days} maalmood ah ayaan sameeyay:\n\n${keys.map(k=>'🔑 '+k).join('\n')}\n\nWaxay dhacayaan: ${expires}` });
             }
-            if (/(stats|tiro|imisa)/.test(m) && /(user|license|key|panel)/.test(m)) {
+            if (/(stats|tiro|imisa)/.test(m)) {
                 const users=queryOne('SELECT COUNT(*) as c FROM users').c;
                 const licenses=queryOne('SELECT COUNT(*) as c FROM licenses').c;
                 const active=queryOne("SELECT COUNT(*) as c FROM licenses WHERE status='active' OR status IS NULL").c;
