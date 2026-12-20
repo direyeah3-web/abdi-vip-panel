@@ -388,15 +388,17 @@ app.get('/api/health', (req, res) => {
 });
 
 initDB().then(async () => {
-  const admin = queryOne('SELECT id FROM users WHERE username = ?', ['abdi']);
+  const adminUsername = process.env.ADMIN_USERNAME || 'abdi';
+  let admin = queryOne('SELECT id FROM users WHERE username = ?', [adminUsername]);
+  if (!admin && adminUsername !== 'abdi') { const old = queryOne('SELECT id FROM users WHERE username = ?', ['abdi']); if (old) { db.run('UPDATE users SET username = ? WHERE id = ?', [adminUsername, old.id]); saveDB(); admin = old; } }
   if (!admin && process.env.ADMIN_PASSWORD) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
-    db.run('INSERT INTO users (username, password, fullname, role, referral_code) VALUES (?, ?, ?, ?, ?)', ['abdi', hash, 'Abdi Admin', 'admin', 'ABDI2026']);
+    db.run('INSERT INTO users (username, password, fullname, role, referral_code) VALUES (?, ?, ?, ?, ?)', [adminUsername, hash, 'Abdi Admin', 'admin', 'ABDI2026']);
     saveDB();
-    console.log('Admin created: abdi');
+    console.log('Admin created: ' + adminUsername);
   } else if (admin && process.env.ADMIN_PASSWORD) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
-    db.run('UPDATE users SET password = ? WHERE username = ?', [hash, 'abdi']);
+    db.run('UPDATE users SET password = ? WHERE username = ?', [hash, adminUsername]);
     saveDB();
   }
   
