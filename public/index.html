@@ -853,8 +853,9 @@ else if(p==='status'){
         }
         else if(p==='ai'){
             c.innerHTML='<div class="ai-page-container" style="display:flex;flex-direction:column;height:100%;">'+
-            '<div class="panel-header" style="margin-bottom:12px;flex-shrink:0;"><h1 style="font-size:20px;font-weight:800;"><i class="fa-solid fa-robot" style="color:var(--primary);"></i> AI Assistant</h1><button class="btn-secondary" onclick="clearAIChat()" style="padding:8px 12px;font-size:12px;"><i class="fa-solid fa-trash"></i></button></div>'+
+            '<div class="panel-header" style="margin-bottom:12px;flex-shrink:0;"><h1 style="font-size:20px;font-weight:800;"><i class="fa-solid fa-robot" style="color:var(--primary);"></i> AI Assistant</h1><span><button class="btn-secondary" onclick="toggleChatList()" style="padding:8px 12px;font-size:12px;margin-right:6px;"><i class="fa-solid fa-comments"></i> Chats</button><button class="btn-secondary" onclick="newAIChat()" style="padding:8px 12px;font-size:12px;"><i class="fa-solid fa-plus"></i> New Chat</button></span></div>'+
             '<div class="ai-chat-wrapper" style="display:flex;flex-direction:column;height:100%;max-height:none;padding:0;overflow:hidden;position:relative;">'+
+                '<div id="ai-chat-list" style="display:none;padding:10px;background:var(--card);border:1px solid var(--border);border-radius:16px;margin-bottom:10px;"></div>'+
                 '<div id="ai-messages" class="ai-messages-scroll" style="flex:1;overflow-y:auto;padding:16px;background:var(--bg);-webkit-overflow-scrolling:touch;"></div>'+
                 '<div class="ai-input-area" style="position:sticky;bottom:0;padding:10px 12px;border-top:1px solid var(--border);background:var(--card);padding-bottom:calc(10px + env(safe-area-inset-bottom));flex-shrink:0;z-index:10;">'+
                     '<div id="ai-file-preview" style="display:none;margin-bottom:10px;padding:10px;background:var(--input-bg);border-radius:10px;position:relative;"></div>'+
@@ -1603,8 +1604,19 @@ function formatAIText(text){
     return html;
 }
 
+
+function getChats(){try{return JSON.parse(localStorage.getItem('ai_chats')||'[]')}catch(e){return[]}}
+function saveChats(c){localStorage.setItem('ai_chats',JSON.stringify(c))}
+function currentChatId(){var id=localStorage.getItem('ai_current_chat');var chats=getChats();if(!id||!chats.find(function(c){return c.id===id})){if(chats.length){id=chats[0].id}else{id='chat_'+Date.now();chats.unshift({id:id,title:'Chat cusub',msgs:JSON.parse(localStorage.getItem('ai_chat')||'[]')});saveChats(chats)}localStorage.setItem('ai_current_chat',id)}return id}
+function getMsgs(){var chats=getChats();var c=chats.find(function(x){return x.id===currentChatId()});return c?c.msgs:[]}
+function setMsgs(msgs){var chats=getChats();var id=currentChatId();var c=chats.find(function(x){return x.id===id});if(c){c.msgs=msgs;var first=msgs.find(function(m){return m.role==='user'});if(first)c.title=first.text.slice(0,32)}saveChats(chats);localStorage.setItem('ai_chat',JSON.stringify(msgs))}
+function newAIChat(){var chats=getChats();var id='chat_'+Date.now();chats.unshift({id:id,title:'Chat cusub',msgs:[]});saveChats(chats);localStorage.setItem('ai_current_chat',id);localStorage.setItem('ai_chat','[]');loadAIChat();renderChatList();showToast('Success','New chat waa diyaar','success')}
+function openChat(id){localStorage.setItem('ai_current_chat',id);localStorage.setItem('ai_chat',JSON.stringify(getMsgs()));loadAIChat();renderChatList()}
+function deleteChat(id,ev){ev.stopPropagation();var chats=getChats().filter(function(c){return c.id!==id});saveChats(chats);if(localStorage.getItem('ai_current_chat')===id)localStorage.removeItem('ai_current_chat');loadAIChat();renderChatList()}
+function renderChatList(){var el=document.getElementById('ai-chat-list');if(!el)return;var chats=getChats();var cur=currentChatId();el.innerHTML=chats.length?chats.map(function(c){return '<div onclick="openChat(\''+c.id+'\')" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;cursor:pointer;margin-bottom:6px;background:'+(c.id===cur?'rgba(10,132,255,.18)':'rgba(255,255,255,.05)')+';"><span style="font-size:13px;">💬 '+(c.title||'Chat').replace(/</g,'&lt;')+'</span><span onclick="deleteChat(\''+c.id+'\',event)" style="color:var(--red);padding:4px 8px;">🗑</span></div>'}).join(''):'<div style="color:var(--muted);font-size:13px;">Chat ma jiro</div>'}
+function toggleChatList(){var el=document.getElementById('ai-chat-list');if(!el)return;el.style.display=el.style.display==='none'?'block':'none';renderChatList()}
 function loadAIChat(){
-    var msgs=JSON.parse(localStorage.getItem('ai_chat')||'[]');
+    var msgs=getMsgs();
     var el=document.getElementById('ai-messages');
     if(!el)return;
     if(msgs.length===0){
@@ -1647,7 +1659,7 @@ async function sendAIMessage(){
     input.style.height='auto';
     btn.disabled=true;
     btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';
-    var msgs=JSON.parse(localStorage.getItem('ai_chat')||'[]');
+    var msgs=getMsgs();
     var userMsg = {role:'user',text:msg || '(file)'};
     if(aiPendingFile){
         userMsg.fileName = aiPendingFile.name;
@@ -1657,7 +1669,7 @@ async function sendAIMessage(){
         }
     }
     msgs.push(userMsg);
-    localStorage.setItem('ai_chat',JSON.stringify(msgs));
+    setMsgs(msgs);
     loadAIChat();
     var el=document.getElementById('ai-messages');
     el.innerHTML+='<div style="display:flex;gap:12px;margin-bottom:20px;"><div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#00d4ff,#8b5cf6);display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fa-solid fa-robot" style="font-size:14px;color:#fff;"></i></div><div style="padding:12px 16px;border-radius:18px;border-bottom-left-radius:4px;background:var(--card);border:1px solid var(--border);color:var(--muted);font-size:14px;"><span style="color:var(--muted);font-size:13px;">Wuu qorayaa...</span></div></div>';
@@ -1677,16 +1689,16 @@ async function sendAIMessage(){
         var d=await r.json();
         if(d.success){
             msgs.push({role:'assistant',text:d.response});
-            localStorage.setItem('ai_chat',JSON.stringify(msgs));
+            setMsgs(msgs);
             loadAIChat();
         } else {
             msgs.push({role:'assistant',text:'❌ Error: '+(d.error||'Unknown')});
-            localStorage.setItem('ai_chat',JSON.stringify(msgs));
+            setMsgs(msgs);
             loadAIChat();
         }
     }catch(e){
         msgs.push({role:'assistant',text:'❌ Error: '+e.message});
-        localStorage.setItem('ai_chat',JSON.stringify(msgs));
+        setMsgs(msgs);
         loadAIChat();
     }
     btn.disabled=false;
@@ -1696,7 +1708,7 @@ async function sendAIMessage(){
 }
 
 function clearAIChat(){
-    localStorage.removeItem('ai_chat');
+    setMsgs([]);
     loadAIChat();
     showToast('Success','Chat la tirtiray','success');
 }

@@ -854,7 +854,7 @@ app.post('/api/ai/chat', auth, async (req, res) => {
             ...(history || []).slice(-10).map(h => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text || h.content || '' })),
             { role: 'user', content: message }
         ];
-        const models = ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+        const models = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-120b'];
         let response = null, lastError = null;
         for (const model of models) {
             try {
