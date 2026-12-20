@@ -158,7 +158,7 @@ function auth(req, res, next) {
 function adminOnly(req, res, next) { if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' }); next(); }
 
 function loaderAuth(req, res) {
-  const { license_key, device_id, key, license } = req.body;
+  const { license_key, device_id, key, license } = req.body || {};
   const licKey = license_key || key || license;
   if (!licKey) return res.status(400).json({ isValid: false, valid: false, error: 'License required' });
   console.log('>>> QUERY licKey:', licKey);
@@ -333,7 +333,7 @@ app.get('/api/me', auth, (req, res) => {
 });
 
 app.post('/api/licenses/generate', auth, adminOnly, (req, res) => {
-  const { duration, max_devices, custom_key } = req.body;
+  const { duration, days, max_devices, custom_key } = req.body;
   const dur = duration || (days ? days + ' days' : '30 days');
   const maxDev = parseInt(max_devices) || 1;
   const expires = addDuration(dur);
@@ -365,10 +365,10 @@ app.get('/api/admin/stats', auth, adminOnly, (req, res) => {
 });
 
 app.get('/api/admin/users', auth, adminOnly, (req, res) => res.json(queryAll('SELECT id, username, fullname, role, license_key, referral_code, referred_by, status, created_at FROM users ORDER BY id DESC')));
-app.delete('/api/admin/users/:id', auth, adminOnly, (req, res) => { db.run('DELETE FROM users WHERE id = ?', [req.params.id]); saveDB(); res.json({ ok: true }); });
+app.delete('/api/admin/users/:id', auth, adminOnly, (req, res) => { if (String(req.params.id)===String(req.user.id)) return res.status(400).json({error:'Admin-kaaga ma tirtiri kartid'}); db.run('DELETE FROM users WHERE id = ?', [req.params.id]); saveDB(); res.json({ ok: true }); });
 app.put('/api/admin/users/:id', auth, adminOnly, (req, res) => { const { role, status } = req.body; if (role) db.run('UPDATE users SET role = ? WHERE id = ?', [role, req.params.id]); if (status) db.run('UPDATE users SET status = ? WHERE id = ?', [status, req.params.id]); saveDB(); res.json({ ok: true }); });
 app.delete('/api/admin/licenses/:id', auth, adminOnly, (req, res) => { db.run('DELETE FROM licenses WHERE id = ?', [req.params.id]); saveDB(); res.json({ ok: true }); });
-app.post('/api/admin/licenses/bulk', auth, adminOnly, (req, res) => { const { count, days, duration, max_devices } = req.body; const num = parseInt(count) || 1; const dur = duration || (days ? days + ' days' : '30 days'); const maxDev = parseInt(max_devices) || 1; const expires = addDuration(dur); if (!expires) return res.status(400).json({ error: 'Invalid duration' }); const keys = []; for (let i = 0; i < num; i++) { const key = genCode('ABDI-VIP'); db.run('INSERT INTO licenses (license_key, duration, expires_at, max_devices) VALUES (?, ?, ?, ?)', [key, dur, expires, maxDev]); keys.push(key); } saveDB(); res.json({ ok: true, count: keys.length, keys: keys }); });
+app.post('/api/admin/licenses/bulk', auth, adminOnly, (req, res) => { const { count, days, duration, max_devices } = req.body; const num = Math.min(parseInt(count) || 1, 100); const dur = duration || (days ? days + ' days' : '30 days'); const maxDev = parseInt(max_devices) || 1; const expires = addDuration(dur); if (!expires) return res.status(400).json({ error: 'Invalid duration' }); const keys = []; for (let i = 0; i < num; i++) { const key = genCode('ABDI-VIP'); db.run('INSERT INTO licenses (license_key, duration, expires_at, max_devices) VALUES (?, ?, ?, ?)', [key, dur, expires, maxDev]); keys.push(key); } saveDB(); res.json({ ok: true, count: keys.length, keys: keys }); });
 app.get('/api/admin/referrals', auth, adminOnly, (req, res) => res.json(queryAll('SELECT * FROM referrals ORDER BY id DESC')));
 app.get('/api/admin/backup', auth, adminOnly, (req,res)=>{ saveDB(); res.download(DB_FILE, 'abdi-backup.db'); });
 app.get('/api/health', (req, res) => {
@@ -916,64 +916,16 @@ app.post('/api/ai/upload', auth, upload.single('file'), async (req, res) => {
 // POST /api/ai/chat-with-file — file + message
 app.post('/api/ai/chat-with-file', auth, upload.single('file'), async (req, res) => {
     try {
-        const { message } = req.body;
-        const file = req.file;
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) return res.status(400).json({ success: false, error: 'GEMINI_API_KEY ma jiro' });
+        const { message } = req.body; const file = req.file;
         if (!file && !message) return res.status(400).json({ success: false, error: 'Message ama file waa loo baahan yahay' });
-
-        const { GoogleGenerativeAI } = require('@google/generative-ai');
-        const genAI = new GoogleGenerativeAI(apiKey);
-
-        const userRole = req.user && req.user.role ? req.user.role : 'user';
-        const isAdmin = userRole === 'admin';
-        const systemPrompt = isAdmin
-            ? "Waxaad tahay ABDI VIP PANEL AI Assistant — kaaliye admin ah. Waxaad ka jawaabtaa sawirrada, videos-ka, iyo file-yada. Jawaabahaagu waa in ay cad yihiin, degdeg ah, oo faa'iido leh. Isticmaal emoji-ga si dabiici ah."
-            : "Waxaad tahay ABDI VIP PANEL AI Assistant — kaaliye user ah. Waxaad ka jawaabtaa sawirrada, videos-ka, iyo file-yada. Jawaabahaagu waa in ay cad yihiin, degdeg ah. Isticmaal emoji-ga si dabiici ah.";
-
-        const models = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-1.5-flash'];
-        let response = null;
-        let lastError = null;
-
-        for (const modelName of models) {
-            try {
-                const model = genAI.getGenerativeModel({
-                    model: modelName,
-                    systemInstruction: systemPrompt,
-                    generationConfig: { maxOutputTokens: 2048, temperature: 0.7 }
-                });
-
-                const parts = [];
-                if (file) {
-                    parts.push({
-                        inlineData: {
-                            mimeType: file.mimetype,
-                            data: file.buffer.toString('base64')
-                        }
-                    });
-                }
-                if (message) parts.push({ text: message });
-                else parts.push({ text: 'Falanqee file-kan.' });
-
-                const result = await model.generateContent(parts);
-                response = result.response.text();
-                console.log('✅ AI file model:', modelName);
-                break;
-            } catch (err) {
-                lastError = err;
-                console.log('❌ Model', modelName, 'failed:', err.message.substring(0, 80));
-                continue;
-            }
-        }
-
-        if (!response) {
-            return res.status(503).json({ success: false, error: 'AI server-ka mashquul. Fadlan 10 daqiiqo kadib dib u tijaabi. 😭' });
-        }
-
-        res.json({ success: true, response: response });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+        let prompt = message || 'Falanqee file-kan.';
+        if (file && file.mimetype.startsWith('text/')) prompt += '\n\nFile ('+file.originalname+'):\n' + file.buffer.toString('utf8').slice(0,12000);
+        else if (file) prompt += '\n\n(File la soo diray: '+file.originalname+', '+file.mimetype+'. Sawir/video si toos ah weli ma arki karo, laakiin suasha ka jawaab.)';
+        const r = await fetch('https://abdixmuse-ai.dirxx.workers.dev', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ messages:[{role:'system',content:'Waxaad tahay AbdixMuse AI, admin-ka ABDI VIP PANEL. Soomaali ku hadal.'},{role:'user',content:prompt}] }) });
+        const data = await r.json();
+        if (!data.success) return res.status(503).json({ success:false, error:'AI-gu hadda ma jawaabayo' });
+        res.json({ success:true, response:data.response });
+    } catch (err) { res.status(500).json({ success:false, error:err.message }); }
 });
 
 // ===== /api/verify — Loader-ka license verification =====
