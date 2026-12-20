@@ -812,66 +812,36 @@ app.get('/api/worker/status', auth, adminOnly, async (req, res) => {
     }
 });
 
-// ===== AI ASSISTANT ENDPOINT =====
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-
+// ===== AI ASSISTANT ENDPOINT (Cloudflare Workers AI) =====
 app.post('/api/ai/chat', auth, async (req, res) => {
     try {
         const { message, history } = req.body;
         if (!message) return res.status(400).json({ success: false, error: 'Message waa loo baahan yahay' });
-
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) return res.status(400).json({ success: false, error: 'GEMINI_API_KEY ma jiro' });
-
-        const { GoogleGenerativeAI } = require('@google/generative-ai');
-        const genAI = new GoogleGenerativeAI(apiKey);
-
-        const systemPrompt = "Waxaad tahay ABDI VIP PANEL AI Assistant — ChatGPT/DeepSeek u eg. Waxaad ku hadashaa Soomaali iyo Ingiriisi. Jawaabahaagu waa in ay cad yihiin, buuxa yihiin, oo faa'iido leh — laakiin DEGDEG ah. Qoraalka waa in uu gaaban yahay, laakiin macne buuxa. Isticmaal emoji-ga si dabiici ah (😊🔥💯✨🚀💻👍). Su'aalaha code-ka, business-ka, general knowledge — dhammaan ka jawaab. Haddii user-ku su'aal weydiiyo oo panel-ka ku saabsan, isticmaal xogta panel-ka. Ka fogow buuq. Haddii su'aashu sharci-darro tahay, si fudud u diid oo soo jeedi beddel sharci ah.";
-
-        // Fallback models — isku day mid kasta
-        const models = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-1.5-flash'];
-        let lastError = null;
-        let response = null;
-
-        for (const modelName of models) {
+        const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+        const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+        if (!accountId || !apiToken) return res.status(400).json({ success: false, error: 'Cloudflare AI ma xirna' });
+        const messages = [
+            { role: 'system', content: 'Waxaad tahay AbdixMuse AI, caawiyaha ABDI VIP PANEL. Ma tihid ChatGPT, ma tihid Gemini. Waxaad ku hadashaa Soomaali iyo Ingiriisi. Jawaabahaagu waa cad yihiin, gaaban yihiin, faaiido leh. Isticmaal emoji si dabiici ah.' },
+            ...(history || []).slice(-10).map(h => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text || h.content || '' })),
+            { role: 'user', content: message }
+        ];
+        const models = ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+        let response = null, lastError = null;
+        for (const model of models) {
             try {
-                const model = genAI.getGenerativeModel({
-                    model: modelName,
-                    systemInstruction: systemPrompt,
-                    generationConfig: {
-                        maxOutputTokens: 2048,
-                        temperature: 0.7,
-                        topP: 0.95
-                    }
+                const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messages, max_tokens: 2048 })
                 });
-
-                const chat = model.startChat({
-                    history: (history || []).map(h => ({
-                        role: h.role === 'user' ? 'user' : 'model',
-                        parts: [{ text: h.text }]
-                    }))
-                });
-
-                const result = await chat.sendMessage(message);
-                response = result.response.text();
-                console.log('✅ AI model:', modelName);
-                break;
-            } catch (err) {
-                lastError = err;
-                console.log('❌ Model', modelName, 'failed:', err.message.substring(0, 80));
-                // Haddii 503, isku day model kale
-                continue;
-            }
+                const data = await r.json();
+                if (!r.ok || !data.success) throw new Error(JSON.stringify(data.errors || data).slice(0,200));
+                response = data.result.response || data.result.choices?.[0]?.message?.content || '';
+                if (response) break;
+            } catch (err) { lastError = err; console.log('AI model failed', model, err.message); }
         }
-
-        if (!response) {
-            return res.status(503).json({
-                success: false,
-                error: 'AI server-ka mashquul. Fadlan 10 daqiiqo kadib dib u tijaabi. 😭'
-            });
-        }
-
-        res.json({ success: true, response: response });
+        if (!response) return res.status(503).json({ success: false, error: 'AI-gu hadda ma jawaabayo, mar kale isku day sxb' });
+        res.json({ success: true, response });
     } catch (err) {
         console.error('AI error:', err);
         res.status(500).json({ success: false, error: err.message });
