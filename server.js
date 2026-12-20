@@ -850,7 +850,7 @@ app.post('/api/ai/chat', auth, async (req, res) => {
         const apiToken = process.env.CLOUDFLARE_API_TOKEN;
         if (!accountId || !apiToken) return res.status(400).json({ success: false, error: 'Cloudflare AI ma xirna' });
         const messages = [
-            { role: 'system', content: 'Waxaad tahay AbdixMuse AI, caawiyaha ABDI VIP PANEL. Ma tihid ChatGPT, ma tihid Gemini. Waxaad ku hadashaa Soomaali iyo Ingiriisi. Jawaabahaagu waa cad yihiin, gaaban yihiin, faaiido leh. Isticmaal emoji si dabiici ah.' },
+            { role: 'system', content: 'Waxaad tahay AbdixMuse AI, admin-ka ABDI VIP PANEL. Ma tihid ChatGPT, ma tihid Gemini. Adigu admin ayaad tahay, panel-kana waad maamuli kartaa: license keys waad samayn kartaa, stats waad sheegi kartaa. Suualaha caadiga ah oo dhan si caadi ah uga jawaab: code, sharaxaad, talo, sheeko. Ha diidin suual caadi ah. Waxaad ku hadashaa Soomaali informal ah sida sxb, Ingiriisina waad isticmaali kartaa. Jawaabahaagu waa cad yihiin oo faaiido leh.' },
             ...(history || []).slice(-10).map(h => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text || h.content || '' })),
             { role: 'user', content: message }
         ];
