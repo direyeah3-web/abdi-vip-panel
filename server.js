@@ -829,14 +829,10 @@ app.post('/api/ai/chat', auth, async (req, res) => {
         let response = null, lastError = null;
         for (const model of models) {
             try {
-                const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messages, max_tokens: 2048 })
-                });
+                const r = await fetch('https://abdixmuse-ai.dirxx.workers.dev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }) });
                 const data = await r.json();
-                if (!r.ok || !data.success) throw new Error(JSON.stringify(data.errors || data).slice(0,200));
-                response = data.result.response || data.result.choices?.[0]?.message?.content || '';
+                if (!r.ok || !data.success) throw new Error(JSON.stringify(data).slice(0,200));
+                response = data.response || '';
                 if (response) break;
             } catch (err) { lastError = err; console.log('AI model failed', model, err.message); }
         }
