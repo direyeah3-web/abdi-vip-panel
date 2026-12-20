@@ -161,7 +161,8 @@ app.post('/api/loader/auth', verifyLicense);
 app.post('/api/loader/verify', verifyLicense);
 app.post('/api/verify', verifyLicense);
 
-app.get('/api/admin/stats', auth, adminOnly, (req, res) => res.json({
+app.get(['/api/admin/stats','/api/stats'], auth, adminOnly, (req,res)=>res.json({users:queryOne('SELECT COUNT(*) AS c FROM users').c,licenses:queryOne('SELECT COUNT(*) AS c FROM licenses').c,activeLicenses:queryOne("SELECT COUNT(*) AS c FROM licenses WHERE status='used'").c,referrals:queryOne('SELECT COUNT(*) AS c FROM referrals').c}));
+app.get('/api/admin/stats2', auth, adminOnly, (req, res) => res.json({
   users: queryOne('SELECT COUNT(*) AS c FROM users').c,
   licenses: queryOne('SELECT COUNT(*) AS c FROM licenses').c,
   activeLicenses: queryOne("SELECT COUNT(*) AS c FROM licenses WHERE status='used'").c,
@@ -181,8 +182,9 @@ app.delete('/api/admin/users/:id', auth, adminOnly, (req, res) => {
   if (Number(req.params.id) === req.user.id) return res.status(400).json({ success: false, message: 'Naftaada ma tirtiri kartid' });
   run('DELETE FROM users WHERE id=?', [req.params.id]); res.json({ success: true });
 });
+app.get('/api/licenses', auth, adminOnly, (req,res)=>res.json(queryAll('SELECT * FROM licenses ORDER BY id DESC')));
 app.get('/api/admin/licenses', auth, adminOnly, (req, res) => res.json(queryAll('SELECT * FROM licenses ORDER BY id DESC')));
-app.post('/api/admin/licenses', auth, adminOnly, (req, res) => {
+app.post(['/api/admin/licenses','/api/admin/licenses/bulk','/api/licenses/generate'], auth, adminOnly, (req, res) => {
   const count = Math.min(Math.max(Number(req.body?.count) || 1, 1), 100);
   const duration = req.body?.duration || '30 days'; const expires = expiry(duration);
   if (!expires) return res.status(400).json({ success: false, message: 'Duration khaldan' });
@@ -238,6 +240,7 @@ async function cloudflare(pathname, options = {}) {
   if (!response.ok) throw new Error(`Cloudflare HTTP ${response.status}`);
   return response;
 }
+app.get('/api/worker-check', auth, adminOnly, async (req,res)=>{try{const url=req.query.worker_url||'https://a.dirxx.workers.dev';const r=await fetch(url);res.json({success:true,url,status:r.status,reachable:r.ok})}catch(e){res.status(502).json({success:false,message:e.message})}});
 app.get('/api/worker/status', auth, adminOnly, async (req, res) => {
   try {
     const name = process.env.CLOUDFLARE_WORKER_NAME || 'a';
