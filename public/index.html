@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=900, initial-scale=0.5, maximum-scale=3.0, user-scalable=yes">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ABDI VIP PANEL</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -477,6 +477,39 @@ body { background: linear-gradient(135deg,#0a0a0f 0%,#12121a 50%,#0a0a0f 100%) !
 [data-theme="light"] .status-badge{background:rgba(16,185,129,0.15) !important;border:1px solid rgba(16,185,129,0.3) !important;color:#10b981 !important;}
 [data-theme="light"] .chart-box{background:rgba(255,255,255,0.08) !important;backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,0.18) !important;}
 
+
+/* Apple-style login */
+#login{position:relative;overflow:hidden;background:radial-gradient(900px 600px at 85% 15%,rgba(59,130,246,.45),transparent 60%),radial-gradient(700px 500px at 10% 85%,rgba(147,197,253,.28),transparent 60%),linear-gradient(160deg,#020617,#0b1226 55%,#020617);padding:28px 18px}
+#login:before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 210deg at 70% 30%,transparent,rgba(147,197,253,.16),transparent 30%);animation:loginGlow 14s ease-in-out infinite alternate;pointer-events:none}
+@keyframes loginGlow{from{transform:rotate(-4deg) scale(1)}to{transform:rotate(5deg) scale(1.08)}}
+@keyframes loginIn{from{opacity:0;transform:translateY(26px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes floatA{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-10px) rotate(1deg)}}
+.login-card{position:relative;width:min(560px,100%);max-width:560px;padding:0;background:transparent;border:0;box-shadow:none;text-align:center;animation:loginIn .8s cubic-bezier(.22,1,.36,1)}
+.login-logo{width:132px;height:132px;margin:0 auto 18px;background:transparent;box-shadow:none;font-size:118px;font-weight:200;line-height:1;color:transparent;background-image:linear-gradient(145deg,#fff,#bfdbfe 35%,#60a5fa 60%,#e0f2fe);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 18px 34px rgba(96,165,250,.45));animation:floatA 5s ease-in-out infinite}
+.login-logo img{display:none}
+.login-title{font-size:clamp(38px,9vw,58px);letter-spacing:-1.5px;color:#fff;background:none;-webkit-text-fill-color:#fff;margin-bottom:10px}
+.login-sub{font-size:19px;color:rgba(226,232,240,.78);margin-bottom:34px}
+.tabs,.login-card form{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.25)}
+.tabs{padding:7px;border-radius:999px;margin:0 0 18px}
+.login-card form{border-radius:38px;padding:30px;text-align:left}
+.tab{border-radius:999px;padding:16px;font-size:19px;color:rgba(255,255,255,.72);transition:all .45s cubic-bezier(.22,1,.36,1)}
+.tab:active{transform:scale(.96)}
+.tab.active{background:linear-gradient(180deg,#fff,#dbeafe);color:#0f172a;box-shadow:0 10px 28px rgba(147,197,253,.35)}
+.form-group label{text-transform:none;letter-spacing:0;font-size:18px;color:rgba(255,255,255,.82);font-weight:500}
+.input-wrapper input{padding:19px 52px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.16);border-radius:20px;font-size:18px;transition:all .35s cubic-bezier(.22,1,.36,1)}
+.input-wrapper input::placeholder{color:rgba(255,255,255,.55)}
+.input-wrapper input:focus{background:rgba(255,255,255,.16);border-color:rgba(147,197,253,.75);box-shadow:0 0 0 5px rgba(96,165,250,.18);transform:scale(1.01)}
+.input-wrapper i.prefix,.eye{color:rgba(255,255,255,.65);font-size:19px}
+.submit-btn{padding:19px;border-radius:999px;background:linear-gradient(180deg,#fff,#bfdbfe);color:#0f172a;font-size:20px;box-shadow:0 18px 42px rgba(147,197,253,.35);transition:all .35s cubic-bezier(.22,1,.36,1)}
+.submit-btn:hover{transform:translateY(-2px) scale(1.01)}
+.submit-btn:active{transform:scale(.96)}
+.login-row{display:flex;justify-content:space-between;align-items:center;margin:18px 2px 4px;color:rgba(255,255,255,.78);font-size:16px}
+.login-row label{display:flex;gap:10px;align-items:center;cursor:pointer}
+.login-row input{appearance:none;width:46px;height:28px;border-radius:999px;background:rgba(255,255,255,.25);position:relative;transition:.35s;cursor:pointer}
+.login-row input:after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.35s cubic-bezier(.22,1,.36,1)}
+.login-row input:checked{background:#34c759}
+.login-row input:checked:after{left:20px}
+@media(max-width:560px){.login-card form{padding:24px 20px;border-radius:32px}.login-logo{width:104px;height:104px;font-size:92px}.login-sub{font-size:16px}}
 </style>
 
 <style>
@@ -572,7 +605,7 @@ html, body {
 
 <div id="login">
 <div class="login-card">
-<div class="login-logo"><img src="/logo.png" alt="Logo" style="width:100%;height:100%;object-fit:cover;border-radius:18px;"></div>
+<div class="login-logo">A</div>
 <h1 class="login-title">ABDI VIP PANEL</h1>
 <p class="login-sub">Sign in to access your autonomous dashboard</p>
 <div class="tabs">
@@ -582,7 +615,7 @@ html, body {
 <form id="login-form" onsubmit="handleLogin(event)">
 <div class="form-group"><label>Username</label><div class="input-wrapper"><i class="fa-regular fa-user prefix"></i><input type="text" id="login-username" placeholder="Enter username" required></div></div>
 <div class="form-group"><label>Password</label><div class="input-wrapper"><i class="fa-solid fa-lock prefix"></i><input type="password" id="login-password" placeholder="Enter password" required><i class="fa-regular fa-eye eye" onclick="togglePassword('login-password',this)"></i></div></div>
-<button type="submit" class="submit-btn"><i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In</button>
+<div class="login-row"><label><input type="checkbox" id="remember-me"> Remember me</label><span>Forgot password?</span></div><button type="submit" class="submit-btn">Sign In</button>
 </form>
 <form id="register-form" style="display:none;" onsubmit="handleRegister(event)">
 <div class="form-group"><label>Username</label><div class="input-wrapper"><i class="fa-regular fa-user prefix"></i><input type="text" id="reg-username" placeholder="Choose username" required></div></div>
