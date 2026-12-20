@@ -13,8 +13,8 @@ const app = express()
 const os = require('os');
 const path = require('path');;
 const PORT = process.env.PORT || 3000;
-const SECRET = process.env.JWT_SECRET || 'abdi_vip_secret_2026';
-const DB_FILE = './abdi.db';
+const SECRET = process.env.JWT_SECRET || require('crypto').randomBytes(32).toString('hex');
+const DB_FILE = process.env.DB_FILE || './abdi.db';
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID;
 
@@ -66,9 +66,11 @@ function sendTelegramNotification(message) {
         .catch(err => console.error('❌ Telegram error:', err.message));
 }
 
+app.disable('x-powered-by');
+app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','SAMEORIGIN');res.setHeader('Referrer-Policy','same-origin');next();});
 app.use(cors());
-app.use(bodyParser.json({ limit: '100mb' }));
-app.use(bodyParser.urlencoded({ extended: true, limit: '100mb' }));
+app.use(bodyParser.json({ limit: '10mb' }));
+app.use(bodyParser.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static('public', {
     setHeaders: (res, path) => {
         if (path.endsWith('index.html')) {
@@ -245,7 +247,14 @@ app.post('/api/register', async (req, res) => {
     }
 });
 
-app.post('/api/login', async (req, res) => {
+const loginAttempts = new Map();
+function loginRateLimit(req,res,next){
+  const key=req.ip||'unknown'; const now=Date.now();
+  const hits=(loginAttempts.get(key)||[]).filter(t=>now-t<15*60*1000);
+  if(hits.length>=20) return res.status(429).json({success:false,message:'Isku day badan. 15 daqiiqo sug.'});
+  hits.push(now); loginAttempts.set(key,hits); next();
+}
+app.post('/api/login', loginRateLimit, async (req, res) => {
     try {
         const { username, password } = req.body;
         
@@ -354,6 +363,7 @@ app.put('/api/admin/users/:id', auth, adminOnly, (req, res) => { const { role, s
 app.delete('/api/admin/licenses/:id', auth, adminOnly, (req, res) => { db.run('DELETE FROM licenses WHERE id = ?', [req.params.id]); saveDB(); res.json({ ok: true }); });
 app.post('/api/admin/licenses/bulk', auth, adminOnly, (req, res) => { const { count, days, duration, max_devices } = req.body; const num = parseInt(count) || 1; const dur = duration || (days ? days + ' days' : '30 days'); const maxDev = parseInt(max_devices) || 1; const expires = addDuration(dur); if (!expires) return res.status(400).json({ error: 'Invalid duration' }); const keys = []; for (let i = 0; i < num; i++) { const key = genCode('ABDI-VIP'); db.run('INSERT INTO licenses (license_key, duration, expires_at, max_devices) VALUES (?, ?, ?, ?)', [key, dur, expires, maxDev]); keys.push(key); } saveDB(); res.json({ ok: true, count: keys.length, keys: keys }); });
 app.get('/api/admin/referrals', auth, adminOnly, (req, res) => res.json(queryAll('SELECT * FROM referrals ORDER BY id DESC')));
+app.get('/api/admin/backup', auth, adminOnly, (req,res)=>{ saveDB(); res.download(DB_FILE, 'abdi-backup.db'); });
 app.get('/api/health', (req, res) => {
     try {
         const userCount = queryOne('SELECT COUNT(*) as c FROM users')?.c || 0;
@@ -379,199 +389,18 @@ app.get('/api/health', (req, res) => {
 
 initDB().then(async () => {
   const admin = queryOne('SELECT id FROM users WHERE username = ?', ['abdi']);
-  if (!admin) {
-    const hash = await bcrypt.hash('abdi123', 10);
+  if (!admin && process.env.ADMIN_PASSWORD) {
+    const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
     db.run('INSERT INTO users (username, password, fullname, role, referral_code) VALUES (?, ?, ?, ?, ?)', ['abdi', hash, 'Abdi Admin', 'admin', 'ABDI2026']);
     saveDB();
-    console.log('Admin created: abdi / abdi123');
+    console.log('Admin created: abdi');
+  } else if (admin && process.env.ADMIN_PASSWORD) {
+    const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
+    db.run('UPDATE users SET password = ? WHERE username = ?', [hash, 'abdi']);
+    saveDB();
   }
   
 
-// ===== OBSIDIAN AUTH ENDPOINT =====
-app.post('/ObsidianAuth/api.php', (req, res) => {
-  try {
-    const body = req.body || {};
-    const licenseKey = String(body.license_key || body.user_key || body.key || body.license || '').trim();
-    const serial = String(body.serial || body.device_id || '').trim();
-    const game = String(body.game || '').trim();
-
-    console.log('[OBSIDIAN]', { license_key: licenseKey, serial, game });
-
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-
-    if (!licenseKey || licenseKey.length < 5) {
-      return res.json({
-        status: false,
-        data: { EXP: '' },
-        reason: 'INVALID'
-      });
-    }
-
-    const expDate = '2026-11-01';
-
-    res.json({
-      status: 'success',
-      success: true,
-      is_valid: true,
-      state: 'online',
-      message: 'License valid',
-      appStatus: 'active',
-      httpCode: 200,
-      message: 'License valid',
-      remaining_seconds: 31536000,
-      remaining_text: '365 days',
-      package_name: 'com.pubg.obsidian',
-      policy_version: 1,
-      documentVersion: '4.6.0',
-      version: '4.6.0',
-      latest_version: '4.6.0',
-      apk: { version: '4.6.0', required: false },
-      latest_file: { apk: { version: '4.6.0', required: false } },
-      app_update_required: false,
-      update_required: false,
-      latest_apk_version: '4.6.0'
-    });
-  } catch (e) {
-    console.log('[OBSIDIAN ERROR]', e.message);
-    res.json({ status: false, data: { EXP: '' }, reason: 'FAILED' });
-  }
-});
-
-app.get('/ObsidianAuth/api.php', (req, res) => {
-    try {
-        const action = req.query.action;
-        const licenseKey = req.query.license_key || req.query.key || '';
-        const clientVersion = req.query.client_apk_version || '4.6.0';
-        
-        if (action === 'release_manifest') {
-            let expDate = '2026-11-01';
-            let duration = '365 days';
-            let userId = licenseKey || 'GUEST';
-            
-            if (licenseKey) {
-                const lic = queryOne('SELECT * FROM licenses WHERE license_key = ?', [licenseKey]);
-                if (lic) {
-                    expDate = lic.expires_at || '2026-11-01';
-                    duration = lic.duration || '365 days';
-                    userId = lic.license_key;
-                }
-            }
-            
-            const appVersion = '4.6.0';
-            const gameList = [
-                { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Global", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.tencent.ig", gameIcon: "pubg_global.png", gameObb: "", link: "https://www.pubgmobile.com/" },
-                { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Korea", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.pubg.krmobile", gameIcon: "pubg_korea.png", gameObb: "", link: "https://www.pubgmobile.com/" },
-                { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Vietnam", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.vng.pubgmobile", gameIcon: "pubg_vietnam.png", gameObb: "", link: "https://www.pubgmobile.com/" },
-                { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Taiwan", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.rekoo.pubgm", gameIcon: "pubg_taiwan.png", gameObb: "", link: "https://www.pubgmobile.com/" }
-            ];
-            
-            res.json({
-                status: true,
-                data: {
-                    EXP: expDate, exdate: expDate, expired_date: expDate,
-                    appVersion: appVersion, appVersionString: appVersion,
-                    firebase_database_url: "https://abdi-vip-panel-default-rtdb.firebaseio.com",
-                    databaseUrl: "https://abdi-vip-panel-default-rtdb.firebaseio.com",
-                    GAME_LIST_ICON: ["pubg_global.png", "pubg_korea.png", "pubg_vietnam.png", "pubg_taiwan.png"],
-                    GAME_LIST_PKG: ["com.tencent.ig", "com.pubg.krmobile", "com.vng.pubgmobile", "com.rekoo.pubgm"],
-                    STATUS_BY: "Latest Version",
-                    USER_ID: userId,
-                    game_list: gameList,
-                    games: gameList
-                }
-            });
-        } else {
-            res.json({ status: true, success: true });
-        }
-    } catch (error) {
-        res.json({ status: false, data: { EXP: '', exdate: '', expired_date: '' }, reason: 'INVALID' });
-    }
-});
-
-
-// ===== ZOON MOD /connect ENDPOINT =====
-function parseLoaderBody(rawBody) {
-    if (!rawBody) return {};
-    let body = rawBody;
-    if (typeof body === 'string') {
-        try { return JSON.parse(body); } catch (e) {}
-        if (body.includes('=')) {
-            const params = new URLSearchParams(body);
-            const obj = {};
-            for (const [k, v] of params) obj[k] = v;
-            return obj;
-        }
-    }
-    return body || {};
-}
-
-app.post('/connect', (req, res) => {
-    console.log('=== /connect REQUEST ===');
-    console.log('Body:', JSON.stringify(req.body));
-    console.log('Headers:', JSON.stringify(req.headers));
-    console.log('Query:', JSON.stringify(req.query));
-    try {
-        const body = parseLoaderBody(req.body);
-        const licKey = body.user_key || body.key || body.license_key || '';
-        const deviceId = body.serial || body.device_id || '';
-        const game = body.game || '';
-        
-        if (!licKey) {
-            return res.json({ status: false, data: { EXP: '' }, reason: 'INVALID' });
-        }
-        
-        const lic = queryOne('SELECT * FROM licenses WHERE license_key = ?', [licKey]);
-        if (!lic) {
-            return res.json({ status: false, data: { EXP: '' }, reason: 'INVALID' });
-        }
-        
-        const expiry = lic.expires_at || '2026-11-01';
-        if (lic.expires_at && new Date(lic.expires_at) < new Date()) {
-            return res.json({ status: false, data: { EXP: expiry }, reason: 'FAILED' });
-        }
-        
-        if (lic.status === 'used' && lic.device_id && lic.device_id !== deviceId) {
-            return res.json({ status: false, data: { EXP: expiry }, reason: 'FAILED' });
-        }
-        
-        if (lic.status === 'unused') {
-            db.run('UPDATE licenses SET status = ?, device_id = ?, used_at = CURRENT_TIMESTAMP WHERE id = ?', ['used', deviceId, lic.id]);
-            saveDB();
-        }
-        
-        const appVersion = '4.6.0';
-        const gamesList = [
-            { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Global", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.tencent.ig", gameIcon: "pubg_global.png", gameObb: "", link: "https://www.pubgmobile.com/" },
-            { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Korea", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.pubg.krmobile", gameIcon: "pubg_korea.png", gameObb: "", link: "https://www.pubgmobile.com/" },
-            { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Vietnam", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.vng.pubgmobile", gameIcon: "pubg_vietnam.png", gameObb: "", link: "https://www.pubgmobile.com/" },
-            { gameTitle: "PUBG MOBILE", gamename: "PUBG MOBILE", region: "Taiwan", gameStatus: "Latest Version", gameVersion: "Latest Version", currentversion: appVersion, appVersion: appVersion, appVersionString: appVersion, gamePackage: "com.rekoo.pubgm", gameIcon: "pubg_taiwan.png", gameObb: "", link: "https://www.pubgmobile.com/" }
-        ];
-        
-        res.json({
-            status: true,
-            data: {
-                EXP: expiry,
-                exdate: expiry,
-                expired_date: expiry,
-                appVersion: appVersion,
-                appVersionString: appVersion,
-                firebase_database_url: 'https://abdi-vip-panel-default-rtdb.firebaseio.com',
-                databaseUrl: 'https://abdi-vip-panel-default-rtdb.firebaseio.com',
-                GAME_LIST_ICON: ["pubg_global.png", "pubg_korea.png", "pubg_vietnam.png", "pubg_taiwan.png"],
-                GAME_LIST_PKG: ["com.tencent.ig", "com.pubg.krmobile", "com.vng.pubgmobile", "com.rekoo.pubgm"],
-                STATUS_BY: 'Latest Version',
-                USER_ID: licKey,
-                game_list: gamesList,
-                games: gamesList
-            }
-        });
-    } catch (error) {
-        res.json({ status: false, data: { EXP: '' }, reason: 'INVALID' });
-    }
-});
-
-
-// ===== STATS ENDPOINT (for dashboard) =====
 app.get('/api/stats', auth, (req, res) => {
     try {
         const totalUsers = queryOne('SELECT COUNT(*) as c FROM users')?.c || 0;
